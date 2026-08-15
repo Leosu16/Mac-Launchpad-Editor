@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>Mac Launchpad Editor</string>
+  <key>CFBundleExecutable</key>
+  <string>Mac Launchpad Editor</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.leosu.maclaunchpadeditor</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Mac Launchpad Editor</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+	<string>1.3.0</string>
+  <key>CFBundleVersion</key>
+	<string>7</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>26.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.utilities</string>
+  <key>LSMultipleInstancesProhibited</key>
+  <true/>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 LeoSu</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+      <key>UTTypeDescription</key>
+      <string>Launchpad layout node</string>
+      <key>UTTypeIdentifier</key>
+      <string>com.leosu.maclaunchpadeditor.layout-node</string>
+    </dict>
+    <dict>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+      <key>UTTypeDescription</key>
+      <string>Launchpad page</string>
+      <key>UTTypeIdentifier</key>
+      <string>com.leosu.maclaunchpadeditor.page</string>
+    </dict>
+  </array>
+</dict>
+</plist>

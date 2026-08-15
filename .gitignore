@@ -1,0 +1,20 @@
+.DS_Store
+.cache/
+__pycache__/
+*.py[cod]
+
+# Local editor state and generated backups
+editor-settings.json
+备份/
+Backups/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# IDE files
+.idea/
+.vscode/
+
+# macOS application build output
+.build/
+dist/
