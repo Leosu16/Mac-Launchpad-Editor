@@ -235,27 +235,144 @@ private final class NativeLaunchpadCellView: NSView {
     }
 }
 
-private final class CommitTextField: NSTextField, NSTextFieldDelegate {
+final class CommitTextField: NSTextField, NSTextFieldDelegate {
     var onCommit: ((String) -> Void)?
+    var onEditingFinished: (() -> Void)?
+
+    private var originalValue = ""
+    private var editingName = false
+    private var resolvingEdit = false
+    private var hovered = false
+    private var suppressesNextMouseUp = false
+    private var hoverTrackingArea: NSTrackingArea?
+
+    var isEditingName: Bool { editingName }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         delegate = self
+        isEditable = true
+        isSelectable = true
         isBordered = false
         drawsBackground = false
         focusRingType = .none
         font = .systemFont(ofSize: 22, weight: .bold)
+        alignment = .center
         lineBreakMode = .byTruncatingTail
-        target = self
-        action = #selector(commit)
+        wantsLayer = true
+        layer?.cornerRadius = 9
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func controlTextDidEndEditing(_ obj: Notification) { commit() }
+    override func updateTrackingAreas() {
+        if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+        let tracking = NSTrackingArea(
+            rect: bounds,
+            options: [.activeInActiveApp, .inVisibleRect, .mouseEnteredAndExited],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(tracking)
+        hoverTrackingArea = tracking
+        super.updateTrackingAreas()
+    }
 
-    @objc private func commit() {
-        onCommit?(stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        updateAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovered = false
+        updateAppearance()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard !editingName else {
+            super.mouseDown(with: event)
+            return
+        }
+        suppressesNextMouseUp = true
+        beginEditing()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if suppressesNextMouseUp {
+            suppressesNextMouseUp = false
+            return
+        }
+        super.mouseUp(with: event)
+    }
+
+    func updateDisplayedValue(_ value: String) {
+        guard !editingName, currentEditor() == nil else { return }
+        stringValue = value
+        originalValue = value
+    }
+
+    func updateLanguage(isChinese: Bool) {
+        let hint = isChinese ? "单击重命名文件夹" : "Click to rename this folder"
+        toolTip = hint
+        setAccessibilityHelp(hint)
+    }
+
+    func finishEditing(commit shouldCommit: Bool, restoreFocus: Bool = true) {
+        guard editingName, !resolvingEdit else { return }
+        resolvingEdit = true
+
+        let candidate = (currentEditor()?.string ?? stringValue)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let accepted = shouldCommit && !candidate.isEmpty
+        let finalValue = accepted ? candidate : originalValue
+        currentEditor()?.string = finalValue
+        stringValue = finalValue
+        editingName = false
+
+        if accepted, finalValue != originalValue { onCommit?(finalValue) }
+        if restoreFocus { onEditingFinished?() }
+
+        resolvingEdit = false
+        updateAppearance()
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard editingName, !resolvingEdit else { return }
+        finishEditing(commit: true, restoreFocus: false)
+    }
+
+    func control(_ control: NSControl,
+                 textView: NSTextView,
+                 doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(NSResponder.insertNewline(_:)):
+            finishEditing(commit: true)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            finishEditing(commit: false)
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func beginEditing() {
+        originalValue = stringValue
+        selectText(nil)
+        editingName = true
+        if let editor = currentEditor() as? NSTextView {
+            editor.selectedRange = NSRange(location: 0, length: editor.string.utf16.count)
+        }
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        let emphasized = hovered || editingName
+        layer?.backgroundColor = emphasized
+            ? NSColor.controlAccentColor.withAlphaComponent(editingName ? 0.13 : 0.07).cgColor
+            : NSColor.clear.cgColor
+        layer?.borderWidth = editingName ? 1 : 0
+        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor
     }
 }
 
@@ -355,6 +472,10 @@ final class NativeLaunchpadGridView: NSView {
             guard let self, let selection = self.displayedSelection, !name.isEmpty else { return }
             self.onRenameFolder?(selection, name)
         }
+        folderName.onEditingFinished = { [weak self] in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -365,7 +486,8 @@ final class NativeLaunchpadGridView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if !folderName.isHidden, folderName.frame.contains(point) { return folderName }
+        let flippedPoint = NSPoint(x: point.x, y: bounds.height - point.y)
+        if !folderName.isHidden, folderName.frame.contains(flippedPoint) { return folderName }
         return self
     }
 
@@ -382,6 +504,7 @@ final class NativeLaunchpadGridView: NSView {
         self.installedIDs = installedIDs
         self.isChinese = isChinese
         self.iconURL = iconURL
+        folderName.updateLanguage(isChinese: isChinese)
 
         let previousFolder = displayedFolder
         let folder = selection.flatMap { selection -> FolderNode? in
@@ -413,16 +536,17 @@ final class NativeLaunchpadGridView: NSView {
         backdrop.frame = bounds
         let panel = folderPanelFrame
         folderPanel.frame = panel
-        folderName.frame = CGRect(x: panel.minX + 24, y: panel.minY + 16,
-                                  width: max(120, panel.width - 48), height: 34)
+        let titleWidth = min(460, max(180, panel.width - 48))
+        folderName.frame = CGRect(x: panel.midX - titleWidth / 2, y: panel.minY + 16,
+                                  width: titleWidth, height: 34)
         folderPageLabel.frame = CGRect(x: panel.minX + 20, y: panel.maxY - 30,
                                        width: panel.width - 40, height: 18)
         layoutCells(animated: false)
     }
 
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
         pointer = convert(event.locationInWindow, from: nil)
+        window?.makeFirstResponder(self)
 
         if displayedSelection != nil, !folderPanelFrame.contains(pointer) {
             closeFolder(animated: true)
@@ -597,7 +721,7 @@ final class NativeLaunchpadGridView: NSView {
     }
 
     private func updateFolderControls() {
-        folderName.stringValue = displayedFolder?.name ?? ""
+        folderName.updateDisplayedValue(displayedFolder?.name ?? "")
         folderPage = min(folderPage, folderPageCount - 1)
         folderPageLabel.stringValue = folderPageCount > 1 ? "\(folderPage + 1) / \(folderPageCount)" : ""
     }
@@ -657,6 +781,7 @@ final class NativeLaunchpadGridView: NSView {
 
     private func closeFolder(animated: Bool) {
         guard displayedSelection != nil else { return }
+        folderName.finishEditing(commit: true, restoreFocus: false)
         folderHoverTimer?.invalidate()
         displayedSelection = nil
         displayedFolder = nil
